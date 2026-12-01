@@ -38,7 +38,9 @@ Flowella waits 10 seconds, tries the request 3 times, and disables the endpoint 
 
 `message.received`, `message.sent`, `message.delivered`, `message.read`, `message.failed`, `conversation.opened`, `conversation.closed`, `optout.created`, `template.status_updated`, `contact.created`, `contact.updated`, `contact.deleted`, and the synthetic `webhook.test`.
 
-Each item has `eventType`, `eventId`, `occurredAt`, `organizationId`, `conversationId`, `contactId`, `contactPhone`, `messageBody`, and the original `data` object.
+Each item has `eventType`, `eventId`, `occurredAt`, `organizationId`, `conversationId`, `contactId`, `messageId`, `contactPhone`, `messageBody`, and the original `data` object. A field the event does not carry is `null`: only `optout.created` carries `contactPhone`.
+
+Flowella webhooks never carry message text. For `message.received` and `message.sent`, the trigger looks the message up with `GET /v1/messages/{id}` and puts its text in `messageBody`. Turn **Fetch Message Text** off to skip that call. If the lookup fails or takes longer than 4 seconds, the workflow still runs with `messageBody` set to `null`.
 
 Every delivery uses the same envelope. `data` is the part that changes.
 
@@ -61,7 +63,7 @@ Every delivery uses the same envelope. `data` is the part that changes.
 }
 ```
 
-This is the default payload version, `1`. `message.received` carries ids, the direction and the message type, never the message text or the contact's phone number, so `messageBody` and `contactPhone` are `null` on these items. To read the text, call `GET /v1/messages/{messageId}` with an HTTP Request node. See [Webhook events and payloads](https://knowledge.flowella.io/api-reference/webhooks).
+This is the default payload version, `1`. `message.received` carries ids, the direction and the message type, never the message text or the contact's phone number. The trigger fills in `messageBody` from `GET /v1/messages/{messageId}` (see above), and `contactPhone` stays `null`. See [Webhook events and payloads](https://knowledge.flowella.io/api-reference/webhooks).
 
 `message.sent`
 
