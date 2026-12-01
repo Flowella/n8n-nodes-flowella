@@ -46,19 +46,22 @@ Every delivery uses the same envelope. `data` is the part that changes.
 
 ```json
 {
-	"id": "evt_1",
+	"id": "evt_3f2b8c1d9a7e4f60b5c2d8e1a4f7b9c3",
 	"type": "message.received",
-	"occurred_at": "2026-11-05T04:00:00.000Z",
-	"version": "1.1.0",
+	"created_at": "2026-11-05T04:00:00.000Z",
+	"payload_version": "1",
 	"data": {
-		"organizationId": "clorg",
+		"messageId": "clmsg",
 		"conversationId": "clconv",
 		"contactId": "clcontact",
-		"phone": "+15551234567",
-		"text": "Hello"
+		"direction": "INBOUND",
+		"type": "TEXT",
+		"metaMessageId": "wamid.HBgLMTU1NTEyMzQ1NjcVAgASGBQzQUY"
 	}
 }
 ```
+
+This is the default payload version, `1`. `message.received` carries ids, the direction and the message type, never the message text or the contact's phone number, so `messageBody` and `contactPhone` are `null` on these items. To read the text, call `GET /v1/messages/{messageId}` with an HTTP Request node. See [Webhook events and payloads](https://knowledge.flowella.io/api-reference/webhooks).
 
 `message.sent`
 
