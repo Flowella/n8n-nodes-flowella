@@ -23,6 +23,7 @@
         "externalId",
         "limit",
         "order",
+        "phone",
         "sort",
         "updatedAfter"
       ]
