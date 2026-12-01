@@ -38,7 +38,9 @@ Flowella waits 10 seconds, tries the request 3 times, and disables the endpoint 
 
 `message.received`, `message.sent`, `message.delivered`, `message.read`, `message.failed`, `conversation.opened`, `conversation.closed`, `optout.created`, `template.status_updated`, `contact.created`, `contact.updated`, `contact.deleted`, and the synthetic `webhook.test`.
 
-Each item has `eventType`, `eventId`, `occurredAt`, `organizationId`, `conversationId`, `contactId`, `contactPhone`, `messageBody`, and the original `data` object.
+Each item has `eventType`, `eventId`, `occurredAt`, `organizationId`, `conversationId`, `contactId`, `messageId`, `contactPhone`, `messageBody`, and the original `data` object. A field the event does not carry is `null`: only `optout.created` carries `contactPhone`.
+
+Flowella webhooks never carry message text. For `message.received` and `message.sent`, the trigger looks the message up with `GET /v1/messages/{id}` and puts its text in `messageBody`. Turn **Fetch Message Text** off to skip that call. If the lookup fails or takes longer than 4 seconds, the workflow still runs with `messageBody` set to `null`.
 
 Every delivery uses the same envelope. `data` is the part that changes.
 
@@ -46,46 +48,59 @@ Every delivery uses the same envelope. `data` is the part that changes.
 
 ```json
 {
-	"id": "evt_1",
+	"id": "evt_3f2b8c1d9a7e4f60b5c2d8e1a4f7b9c3",
 	"type": "message.received",
-	"occurred_at": "2026-11-05T04:00:00.000Z",
-	"version": "1.1.0",
+	"created_at": "2026-11-05T04:00:00.000Z",
+	"payload_version": "1",
 	"data": {
-		"organizationId": "clorg",
+		"messageId": "clmsg",
 		"conversationId": "clconv",
 		"contactId": "clcontact",
-		"phone": "+15551234567",
-		"text": "Hello"
+		"direction": "INBOUND",
+		"type": "TEXT",
+		"metaMessageId": "wamid.HBgLMTU1NTEyMzQ1NjcVAgASGBQzQUY"
 	}
 }
 ```
+
+This is the default payload version, `1`. `message.received` carries ids, the direction and the message type, never the message text or the contact's phone number. The trigger fills in `messageBody` from `GET /v1/messages/{messageId}` (see above), and `contactPhone` stays `null`. See [Webhook events and payloads](https://knowledge.flowella.io/api-reference/webhooks).
 
 `message.sent`
 
 ```json
 {
-	"id": "evt_2",
+	"id": "evt_00000000000000000000000000000001",
 	"type": "message.sent",
-	"occurred_at": "2026-11-05T04:00:01.000Z",
-	"version": "1.1.0",
+	"created_at": "2026-11-05T04:00:01.000Z",
+	"payload_version": "1",
 	"data": {
-		"organizationId": "clorg",
-		"conversationId": "clconv",
 		"messageId": "clmsg",
-		"text": "Hello"
+		"conversationId": "clconv",
+		"contactId": "clcontact",
+		"direction": "OUTBOUND",
+		"type": "TEXT",
+		"metaMessageId": "wamid.HBgLMTU1NTEyMzQ1NjcVAgASGBQzQUY"
 	}
 }
 ```
+
+This is the event Flowella sends when the inbox or `POST /v1/messages` sends a message. It fires again when Meta reports any outbound message as sent, including bulk and HubSpot workflow sends; that event carries `messageId`, `conversationId`, `metaMessageId`, `status` and `direction`, with no `contactId` or `type`, so use `data.messageId` to match the two.
 
 `message.delivered`
 
 ```json
 {
-	"id": "evt_3",
+	"id": "evt_00000000000000000000000000000002",
 	"type": "message.delivered",
-	"occurred_at": "2026-11-05T04:00:02.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "conversationId": "clconv", "messageId": "clmsg" }
+	"created_at": "2026-11-05T04:00:02.000Z",
+	"payload_version": "1",
+	"data": {
+		"messageId": "clmsg",
+		"conversationId": "clconv",
+		"metaMessageId": "wamid.HBgLMTU1NTEyMzQ1NjcVAgASGBQzQUY",
+		"status": "DELIVERED",
+		"direction": "OUTBOUND"
+	}
 }
 ```
 
@@ -93,11 +108,17 @@ Every delivery uses the same envelope. `data` is the part that changes.
 
 ```json
 {
-	"id": "evt_4",
+	"id": "evt_00000000000000000000000000000003",
 	"type": "message.read",
-	"occurred_at": "2026-11-05T04:00:03.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "conversationId": "clconv", "messageId": "clmsg" }
+	"created_at": "2026-11-05T04:00:03.000Z",
+	"payload_version": "1",
+	"data": {
+		"messageId": "clmsg",
+		"conversationId": "clconv",
+		"metaMessageId": "wamid.HBgLMTU1NTEyMzQ1NjcVAgASGBQzQUY",
+		"status": "READ",
+		"direction": "OUTBOUND"
+	}
 }
 ```
 
@@ -105,40 +126,51 @@ Every delivery uses the same envelope. `data` is the part that changes.
 
 ```json
 {
-	"id": "evt_5",
+	"id": "evt_00000000000000000000000000000004",
 	"type": "message.failed",
-	"occurred_at": "2026-11-05T04:00:04.000Z",
-	"version": "1.1.0",
+	"created_at": "2026-11-05T04:00:04.000Z",
+	"payload_version": "1",
 	"data": {
-		"organizationId": "clorg",
-		"conversationId": "clconv",
 		"messageId": "clmsg",
-		"text": "Recipient is not on WhatsApp"
+		"conversationId": "clconv",
+		"metaMessageId": "wamid.HBgLMTU1NTEyMzQ1NjcVAgASGBQzQUY",
+		"status": "FAILED",
+		"direction": "OUTBOUND"
 	}
 }
 ```
+
+The event names the failed message but not why it failed. `GET /v1/messages/{id}` returns its status history.
 
 `conversation.opened`
 
 ```json
 {
-	"id": "evt_6",
+	"id": "evt_00000000000000000000000000000005",
 	"type": "conversation.opened",
-	"occurred_at": "2026-11-05T04:00:05.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "conversationId": "clconv", "contactId": "clcontact" }
+	"created_at": "2026-11-05T04:00:05.000Z",
+	"payload_version": "1",
+	"data": {
+		"conversationId": "clconv",
+		"contactId": "clcontact",
+		"whatsappChannelId": "clchannel"
+	}
 }
 ```
+
+It fires only when an inbound message creates the contact's first conversation on that WhatsApp number, not when a closed conversation reopens.
 
 `conversation.closed`
 
 ```json
 {
-	"id": "evt_7",
+	"id": "evt_00000000000000000000000000000006",
 	"type": "conversation.closed",
-	"occurred_at": "2026-11-05T04:00:06.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "conversationId": "clconv" }
+	"created_at": "2026-11-05T04:00:06.000Z",
+	"payload_version": "1",
+	"data": {
+		"conversationId": "clconv"
+	}
 }
 ```
 
@@ -146,47 +178,70 @@ Every delivery uses the same envelope. `data` is the part that changes.
 
 ```json
 {
-	"id": "evt_8",
+	"id": "evt_00000000000000000000000000000007",
 	"type": "optout.created",
-	"occurred_at": "2026-11-05T04:00:07.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "phone": "+15551234567", "contactId": "clcontact" }
+	"created_at": "2026-11-05T04:00:07.000Z",
+	"payload_version": "1",
+	"data": {
+		"contactId": "clcontact",
+		"phone": "+15551234567",
+		"reason": "USER_KEYWORD",
+		"conversationId": "clconv"
+	}
 }
 ```
+
+`reason` is `USER_KEYWORD` when the contact sent an opt-out keyword (only then is `conversationId` present), otherwise the reason sent to `POST /v1/opt-outs`, or `API_SET`. This is the only event that carries a phone number. Flowella's documentation notes a known issue: it does not fire for a contact's first opt-out on a number, so list opt-outs with `GET /v1/opt-outs` if you need every one.
 
 `template.status_updated`
 
 ```json
 {
-	"id": "evt_9",
+	"id": "evt_00000000000000000000000000000008",
 	"type": "template.status_updated",
-	"occurred_at": "2026-11-05T04:00:08.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "templateId": "cltpl", "status": "APPROVED" }
+	"created_at": "2026-11-05T04:00:08.000Z",
+	"payload_version": "1",
+	"data": {
+		"metaTemplateId": "1234567890123456",
+		"templateName": "autumn_fair",
+		"status": "APPROVED",
+		"language": "en_GB",
+		"category": "MARKETING"
+	}
 }
 ```
+
+`status` is `APPROVED`, `REJECTED`, `PENDING`, `PAUSED` or `DISABLED`. `reason`, `language` and `category` are present only when Meta sends them. The template is named by its Meta id and name, not by a Flowella template id.
 
 `contact.created`
 
 ```json
 {
-	"id": "evt_10",
+	"id": "evt_00000000000000000000000000000009",
 	"type": "contact.created",
-	"occurred_at": "2026-11-05T04:00:09.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "contactId": "clcontact", "phone": "+15551234567" }
+	"created_at": "2026-11-05T04:00:09.000Z",
+	"payload_version": "1",
+	"data": {
+		"contactId": "clcontact",
+		"externalId": "crm-123"
+	}
 }
 ```
+
+Contact events fire only for single-contact API calls (`POST /v1/contacts`, `PATCH /v1/contacts/{id}`, `DELETE /v1/contacts/{id}`), not for bulk upserts, contacts created by inbound messages, or changes made in the app or synced from HubSpot. They carry no phone number: call `GET /v1/contacts/{id}` for the contact's details.
 
 `contact.updated`
 
 ```json
 {
-	"id": "evt_11",
+	"id": "evt_0000000000000000000000000000000a",
 	"type": "contact.updated",
-	"occurred_at": "2026-11-05T04:00:10.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "contactId": "clcontact", "phone": "+15551234567" }
+	"created_at": "2026-11-05T04:00:10.000Z",
+	"payload_version": "1",
+	"data": {
+		"contactId": "clcontact",
+		"externalId": "crm-123"
+	}
 }
 ```
 
@@ -194,25 +249,33 @@ Every delivery uses the same envelope. `data` is the part that changes.
 
 ```json
 {
-	"id": "evt_12",
+	"id": "evt_0000000000000000000000000000000b",
 	"type": "contact.deleted",
-	"occurred_at": "2026-11-05T04:00:11.000Z",
-	"version": "1.1.0",
-	"data": { "organizationId": "clorg", "contactId": "clcontact" }
+	"created_at": "2026-11-05T04:00:11.000Z",
+	"payload_version": "1",
+	"data": {
+		"contactId": "clcontact",
+		"externalId": "crm-123"
+	}
 }
 ```
 
-`webhook.test` is the Settings test button. It can use the legacy envelope:
+`webhook.test` comes from **Send test event** in Settings (or `POST /v1/webhooks/{id}/test`). You cannot subscribe to it, its `id` is a UUID, and the trigger always emits it:
 
 ```json
 {
-	"id": "evt_test",
+	"id": "6f1c2f4e-0d3b-4c51-9a77-2f7a0f1b9e10",
 	"type": "webhook.test",
-	"created_at": "2026-11-05T04:00:00.000Z",
-	"payload_version": "legacy",
-	"data": { "test": true, "sentAt": "2026-11-05T04:00:00.000Z" }
+	"created_at": "2026-11-05T04:00:12.000Z",
+	"payload_version": "1",
+	"data": {
+		"test": true,
+		"sentAt": "2026-11-05T04:00:12.000Z"
+	}
 }
 ```
+
+Every webhook uses payload version `1` unless Flowella has set it otherwise. Version `2` sends `occurred_at` instead of `created_at`, and `version` and `correlation_id` instead of `payload_version`, with the same `data`. The trigger reads either.
 
 ## Operations
 

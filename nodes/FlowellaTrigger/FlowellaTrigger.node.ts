@@ -8,6 +8,7 @@ import type {
 } from 'n8n-workflow';
 import { NodeConnectionTypes } from 'n8n-workflow';
 
+import { buildTriggerItem, messageIdToFetch } from './event-item';
 import { verifyFlowellaSignature } from './verify-signature';
 
 /** Live product events from Flowella outbound webhooks, plus the Settings test event. */
@@ -27,6 +28,9 @@ export const FLOWELLA_TRIGGER_EVENTS = [
 ] as const;
 
 const TEST_EVENT = 'webhook.test';
+
+/** Flowella waits 10 seconds for the webhook response, so the message lookup gets well under half of that. */
+const MESSAGE_FETCH_TIMEOUT_MS = 4000;
 
 function unauthorized(): IWebhookResponseData {
 	return {
@@ -84,6 +88,14 @@ export class FlowellaTrigger implements INodeType {
 				description:
 					'Events to emit. Leave empty to emit every event Flowella delivers. webhook.test from the Settings test button is always emitted.',
 			},
+			{
+				displayName: 'Fetch Message Text',
+				name: 'fetchMessageText',
+				type: 'boolean',
+				default: true,
+				description:
+					'Whether to look up the text of the message for message.received and message.sent and put it in messageBody. Flowella webhooks carry IDs, never the text, so this makes one GET /v1/messages/{ID} call with the Flowella API credential. If the call fails, the workflow still runs with messageBody empty.',
+			},
 		],
 	};
 
@@ -125,25 +137,28 @@ export class FlowellaTrigger implements INodeType {
 			eventType === TEST_EVENT || selected.length === 0 || selected.includes(eventType);
 		if (!allowed) return ignored();
 
-		const data = (body.data ?? {}) as IDataObject;
-		return {
-			workflowData: [
-				[
+		const item = buildTriggerItem(body);
+		const messageId = messageIdToFetch(item);
+		if (messageId && (this.getNodeParameter('fetchMessageText', true) as boolean)) {
+			const baseUrl = String(credentials.baseUrl || 'https://api.flowella.io').replace(/\/$/, '');
+			try {
+				const message = (await this.helpers.httpRequestWithAuthentication.call(
+					this,
+					'flowellaApi',
 					{
-						json: {
-							eventType,
-							eventId: body.id ?? null,
-							occurredAt: body.occurred_at ?? body.created_at ?? null,
-							organizationId: data.organizationId ?? data.organization_id ?? null,
-							conversationId: data.conversationId ?? data.conversation_id ?? null,
-							contactId: data.contactId ?? data.contact_id ?? null,
-							contactPhone: data.phone ?? data.from ?? null,
-							messageBody: data.text ?? data.body ?? null,
-							data,
-						},
+						method: 'GET',
+						url: `${baseUrl}/v1/messages/${encodeURIComponent(messageId)}`,
+						json: true,
+						timeout: MESSAGE_FETCH_TIMEOUT_MS,
 					},
-				],
-			],
-		};
+				)) as IDataObject;
+				item.messageBody = typeof message?.body === 'string' ? message.body : null;
+			} catch {
+				// The event still starts the workflow: messageBody stays null rather than failing the delivery,
+				// which Flowella would retry and, after 10 failures in a row, turn the webhook off for.
+			}
+		}
+
+		return { workflowData: [[{ json: item }]] };
 	}
 }
