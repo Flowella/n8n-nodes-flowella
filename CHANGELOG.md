@@ -8,7 +8,7 @@ All notable changes to this package are documented here. Versions follow SemVer 
 
 - Flowella Trigger: `messageBody` was always `null`, because Flowella webhooks never carry message text. For `message.received` and `message.sent` the trigger now fetches the message with `GET /v1/messages/{id}` and fills `messageBody` from its text. The new **Fetch Message Text** option (on by default) turns the lookup off. A failed or slow lookup (over 4 seconds) leaves `messageBody` `null` and still starts the workflow.
 - Flowella Trigger: items map the real payload. `occurredAt` reads the version 1 `created_at` first, `contactPhone` comes only from `optout.created`, and `messageId` is new. The guessed `data.text`, `data.from` and snake_case fallbacks are gone.
-- README: the `message.received` example shows the real version 1 payload.
+- README: every webhook event example shows the real version 1 payload and its documented `data` fields, with notes on what each event leaves out.
 
 ## [0.1.0]
 
